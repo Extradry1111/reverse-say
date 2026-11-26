@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#14111f">
+<title>Наоборот</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Layout: one column of four steps, a big record button per step */
+  :root{
+    --bg:#14111f; --card:#1f1a30; --line:#2e2745; --fg:#f3efff; --muted:#a59cc4;
+    --rec:#ff4d6d; --a:#ffd23f; --b:#3ddcb1;
+    --display:"Unbounded",system-ui,sans-serif; --body:"Manrope",system-ui,sans-serif;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px}
+  body{padding:calc(env(safe-area-inset-top,0px) + 18px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 24px) max(16px,env(safe-area-inset-left,0px));min-height:100vh}
+  main{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+  h1{font-family:var(--display);font-weight:800;font-size:30px;margin:4px 0 0;letter-spacing:-.5px}
+  h1 .flip{display:inline-block;transform:scaleX(-1);color:var(--a)}
+  .sub{color:var(--muted);margin:0 0 6px;line-height:1.45}
+  .step{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px}
+  .step.off{opacity:.45;pointer-events:none}
+  .head{display:flex;align-items:center;gap:10px}
+  .num{font-family:var(--display);font-weight:800;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:14px;background:var(--line);flex:none}
+  .step[data-k="a"] .num{background:var(--a);color:#14111f}
+  .step[data-k="b"] .num{background:var(--b);color:#14111f}
+  .title{font-weight:700;font-size:17px}
+  .hint{color:var(--muted);font-size:14px;margin-top:2px}
+  canvas{width:100%;height:56px;display:block;background:#17132500;border-radius:10px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  button{font:inherit;font-weight:700;border:0;border-radius:14px;padding:14px 16px;color:var(--fg);background:var(--line);cursor:pointer;flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px}
+  button:disabled{opacity:.35}
+  button:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+  button.rec{background:var(--rec)}
+  button.rec.on{animation:pulse 1s infinite}
+  button.play-a{background:var(--a);color:#14111f}
+  button.play-b{background:var(--b);color:#14111f}
+  @keyframes pulse{50%{box-shadow:0 0 0 8px #ff4d6d33}}
+  @media (prefers-reduced-motion:reduce){button.rec.on{animation:none;box-shadow:0 0 0 4px #ff4d6d66}}
+  .time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;margin-left:auto}
+  .speed{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px}
+  .speed input{flex:1;accent-color:var(--a)}
+  .err{background:#ff4d6d22;border:1px solid var(--rec);border-radius:14px;padding:12px;font-size:14px;line-height:1.4}
+  .reset{background:transparent;border:1px solid var(--line);color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Скажи <span class="flip">наоборот</span></h1>
+    <p class="sub">Запиши фразу, послушай её задом наперёд и повтори как услышал. Твой повтор перевернётся обратно.</p>
+  </div>
+  <div id="err" class="err" hidden></div>
+
+  <section class="step" data-k="a" id="s1">
+    <div class="head"><div class="num">1</div><div><div class="title">Запиши фразу</div><div class="hint">Например: «Я люблю пельмени»</div></div><span class="time" id="t1"></span></div>
+    <canvas id="w1"></canvas>
+    <div class="row">
+      <button class="rec" id="rec1">● Запись</button>
+      <button id="fwd1" disabled>▶ Оригинал</button>
+    </div>
+  </section>
+
+  <section class="step off" data-k="a" id="s2">
+    <div class="head"><div class="num">2</div><div><div class="title">Послушай задом наперёд</div><div class="hint">Слушай несколько раз и запоминай звуки</div></div></div>
+    <canvas id="w2"></canvas>
+    <div class="row"><button class="play-a" id="rev1">◀ Наоборот</button></div>
+    <label class="speed" for="spd">Скорость <input type="range" id="spd" min="0.5" max="1" step="0.05" value="1"><span id="spdv">1×</span></label>
+  </section>
+
+  <section class="step off" data-k="b" id="s3">
+    <div class="head"><div class="num">3</div><div><div class="title">Повтори то, что услышал</div><div class="hint">Произноси перевёрнутые звуки как можешь</div></div><span class="time" id="t2"></span></div>
+    <canvas id="w3"></canvas>
+    <div class="row">
+      <button class="rec" id="rec2">● Запись</button>
+      <button id="fwd2" disabled>▶ Мой повтор</button>
+    </div>
+  </section>
+
+  <section class="step off" data-k="b" id="s4">
+    <div class="head"><div class="num">4</div><div><div class="title">Результат</div><div class="hint">Твой повтор, перевёрнутый обратно</div></div></div>
+    <canvas id="w4"></canvas>
+    <div class="row">
+      <button class="play-b" id="rev2">◀ Что получилось</button>
+    </div>
+    <div class="row">
+      <button id="both">Сравнить с оригиналом</button>
+      <button id="share">Сохранить</button>
+    </div>
+  </section>
+
+  <button class="reset" id="reset">Новая фраза</button>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let ctx, stream, recorder, chunks = [], current = null, source = null, startT = 0, timer = null;
+  const buf = { orig: null, origRev: null, mine: null, mineRev: null };
+
+  function showErr(msg){ const e=$('err'); e.textContent=msg; e.hidden=false; }
+
+  function audio(){
+    if(!ctx) ctx = new (window.AudioContext||window.webkitAudioContext)();
+    if(ctx.state==='suspended') ctx.resume();
+    return ctx;
+  }
+
+  function reverse(b){
+    const out = audio().createBuffer(b.numberOfChannels, b.length, b.sampleRate);
+    for(let c=0;c<b.numberOfChannels;c++){
+      const src=b.getChannelData(c), dst=out.getChannelData(c);
+      for(let i=0,n=src.length;i<n;i++) dst[i]=src[n-1-i];
+    }
+    return out;
+  }
+
+  // Trim leading/trailing silence so the reversed clip starts right away
+  function trim(b){
+    const d=b.getChannelData(0), th=0.02; let s=0,e=d.length-1;
+    while(s<e && Math.abs(d[s])<th) s++;
+    while(e>s && Math.abs(d[e])<th) e--;
+    const pad=Math.floor(b.sampleRate*0.08);
+    s=Math.max(0,s-pad); e=Math.min(d.length-1,e+pad);
+    if(e-s < b.sampleRate*0.2) return b;
+    const out=audio().createBuffer(b.numberOfChannels,e-s+1,b.sampleRate);
+    for(let c=0;c<b.numberOfChannels;c++) out.getChannelData(c).set(b.getChannelData(c).subarray(s,e+1));
+    return out;
+  }
+
+  function draw(canvas, b, color){
+    const dpr=window.devicePixelRatio||1, w=canvas.clientWidth, h=canvas.clientHeight;
+    canvas.width=w*dpr; canvas.height=h*dpr;
+    const g=canvas.getContext('2d'); g.scale(dpr,dpr); g.clearRect(0,0,w,h);
+    if(!b){ g.fillStyle='#2e2745'; g.fillRect(0,h/2-1,w,2); return; }
+    const d=b.getChannelData(0), bars=Math.floor(w/4), step=Math.floor(d.length/bars);
+    let max=0.001; const peaks=[];
+    for(let i=0;i<bars;i++){ let m=0; for(let j=0;j<step;j++){ const v=Math.abs(d[i*step+j]||0); if(v>m)m=v; } peaks.push(m); if(m>max)max=m; }
+    g.fillStyle=color;
+    peaks.forEach((p,i)=>{ const bh=Math.max(2,(p/max)*(h-6)); g.fillRect(i*4,(h-bh)/2,2.5,bh); });
+  }
+
+  function stopPlay(){ if(source){ try{source.stop()}catch(e){} source=null; } }
+
+  function play(b, rate=1){
+    if(!b) return;
+    stopPlay();
+    const s=audio().createBufferSource(); s.buffer=b; s.playbackRate.value=rate;
+    s.connect(audio().destination); s.start(); source=s;
+    s.onended=()=>{ if(source===s) source=null; };
+    return new Promise(r=>s.addEventListener('ended',r));
+  }
+
+  async function startRec(which){
+    audio(); stopPlay();
+    try{
+      if(!stream) stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    }catch(e){
+      showErr(location.protocol!=='https:' && location.hostname!=='localhost'
+        ? 'Микрофон работает только по https. Открой приложение по защищённой ссылке.'
+        : 'Нет доступа к микрофону. Разреши его в настройках браузера и попробуй снова.');
+      return;
+    }
+    const mime=['audio/webm;codecs=opus','audio/mp4','audio/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
+    recorder=new MediaRecorder(stream, mime?{mimeType:mime}:undefined);
+    chunks=[]; current=which;
+    recorder.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+    recorder.onstop=()=>finish(which, new Blob(chunks,{type:recorder.mimeType}));
+    recorder.start();
+    const btn=$(which==='orig'?'rec1':'rec2'), t=$(which==='orig'?'t1':'t2');
+    btn.classList.add('on'); btn.textContent='■ Стоп';
+    startT=Date.now();
+    timer=setInterval(()=>{ t.textContent=((Date.now()-startT)/1000).toFixed(1)+' с'; },100);
+  }
+
+  function stopRec(){
+    if(recorder && recorder.state==='recording') recorder.stop();
+    clearInterval(timer);
+    ['rec1','rec2'].forEach(id=>{ $(id).classList.remove('on'); $(id).textContent='● Перезаписать'; });
+  }
+
+  async function finish(which, blob){
+    current=null;
+    let decoded;
+    try{
+      const ab=await blob.arrayBuffer();
+      decoded=await new Promise((res,rej)=>{ const p=audio().decodeAudioData(ab,res,rej); if(p&&p.then) p.then(res,rej); });
+    }catch(e){ showErr('Не получилось разобрать запись. Попробуй ещё раз.'); return; }
+    decoded=trim(decoded);
+    if(which==='orig'){
+      buf.orig=decoded; buf.origRev=reverse(decoded);
+      buf.mine=buf.mineRev=null;
+      draw($('w1'),buf.orig,'#ffd23f'); draw($('w2'),buf.origRev,'#ffd23f');
+      draw($('w3'),null); draw($('w4'),null);
+      $('fwd1').disabled=false; $('fwd2').disabled=true; $('rec2').textContent='● Запись';
+      $('s2').classList.remove('off'); $('s3').classList.remove('off'); $('s4').classList.add('off');
+      $('s2').scrollIntoView({behavior:'smooth',block:'center'});
+      play(buf.origRev, +$('spd').value);
+    }else{
+      buf.mine=decoded; buf.mineRev=reverse(decoded);
+      draw($('w3'),buf.mine,'#3ddcb1'); draw($('w4'),buf.mineRev,'#3ddcb1');
+      $('fwd2').disabled=false;
+      $('s4').classList.remove('off');
+      $('s4').scrollIntoView({behavior:'smooth',block:'center'});
+      play(buf.mineRev);
+    }
+  }
+
+  function toggle(which){ if(current===which) stopRec(); else if(!current) startRec(which); }
+
+  // WAV encoder for saving: original, then a short pause, then the result
+  function wav(buffers){
+    const sr=buffers[0].sampleRate, gap=Math.floor(sr*0.6);
+    const len=buffers.reduce((a,b)=>a+b.length,0)+gap*(buffers.length-1);
+    const data=new Float32Array(len); let o=0;
+    buffers.forEach((b,i)=>{ data.set(b.getChannelData(0),o); o+=b.length+(i<buffers.length-1?gap:0); });
+    const ab=new ArrayBuffer(44+len*2), v=new DataView(ab);
+    const w=(p,s)=>{for(let i=0;i<s.length;i++)v.setUint8(p+i,s.charCodeAt(i))};
+    w(0,'RIFF'); v.setUint32(4,36+len*2,true); w(8,'WAVE'); w(12,'fmt ');
+    v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+    v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+    w(36,'data'); v.setUint32(40,len*2,true);
+    for(let i=0;i<len;i++){ const s=Math.max(-1,Math.min(1,data[i])); v.setInt16(44+i*2,s<0?s*0x8000:s*0x7fff,true); }
+    return new Blob([ab],{type:'audio/wav'});
+  }
+
+  $('rec1').onclick=()=>toggle('orig');
+  $('rec2').onclick=()=>toggle('mine');
+  $('fwd1').onclick=()=>play(buf.orig);
+  $('rev1').onclick=()=>play(buf.origRev, +$('spd').value);
+  $('fwd2').onclick=()=>play(buf.mine);
+  $('rev2').onclick=()=>play(buf.mineRev);
+  $('both').onclick=async()=>{ await play(buf.orig); await new Promise(r=>setTimeout(r,400)); play(buf.mineRev); };
+  $('spd').oninput=e=>{ $('spdv').textContent=(+e.target.value).toFixed(2).replace(/\.?0+$/,'')+'×'; };
+  $('share').onclick=async()=>{
+    if(!buf.orig||!buf.mineRev) return;
+    const file=new File([wav([buf.orig,buf.mineRev])],'naoborot.wav',{type:'audio/wav'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      try{ await navigator.share({files:[file],title:'Скажи наоборот'}); }catch(e){}
+    }else{
+      const a=document.createElement('a'); a.href=URL.createObjectURL(file); a.download=file.name; a.click();
+    }
+  };
+  $('reset').onclick=()=>{
+    stopPlay(); stopRec(); Object.keys(buf).forEach(k=>buf[k]=null);
+    ['w1','w2','w3','w4'].forEach(id=>draw($(id),null));
+    $('t1').textContent=$('t2').textContent='';
+    $('rec1').textContent=$('rec2').textContent='● Запись';
+    $('fwd1').disabled=$('fwd2').disabled=true;
+    ['s2','s3','s4'].forEach(id=>$(id).classList.add('off'));
+    window.scrollTo({top:0,behavior:'smooth'});
+  };
+  addEventListener('resize',()=>{ draw($('w1'),buf.orig,'#ffd23f'); draw($('w2'),buf.origRev,'#ffd23f'); draw($('w3'),buf.mine,'#3ddcb1'); draw($('w4'),buf.mineRev,'#3ddcb1'); });
+  ['w1','w2','w3','w4'].forEach(id=>draw($(id),null));
+  if(!navigator.mediaDevices||!window.MediaRecorder) showErr('Этот браузер не умеет записывать звук. Открой в Safari или Chrome.');
+})();
+</script>
+</body>
+</html>
